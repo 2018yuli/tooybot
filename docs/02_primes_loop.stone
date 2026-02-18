@@ -1,0 +1,19 @@
+var primes = [];
+var n = 2;
+
+while n <= 30 {
+    var is_prime = 1;
+    var d = 2;
+    while d * d <= n {
+        if n % d == 0 {
+            var is_prime = 0;
+        }
+        var d = d + 1;
+    }
+    if is_prime == 1 {
+        var primes = Array.append(primes, n);
+    }
+    var n = n + 1;
+}
+
+return primes;

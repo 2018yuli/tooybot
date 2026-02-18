@@ -1,0 +1,9 @@
+def add_one(x) { return x + 1; }
+def add_two(x) { return add_one(x) + 1; }
+
+var out = Obj.new();
+out.input = 5;
+out.plus_two = add_two(out.input);
+out.double_plus_two = add_two(out.plus_two);
+out.check = out.double_plus_two == 9;
+return out;

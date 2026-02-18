@@ -1,0 +1,3 @@
+// tools: {"name":"current_weather","description":"查询天气","params":[{"name":"city","typ":"string"}]}
+def current_weather(city) { return "晴朗"; }
+ai.ask("你是一个天气助手", "请告诉我上海的天气", [current_weather]);

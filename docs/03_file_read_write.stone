@@ -1,0 +1,9 @@
+var path = "docs/.stone_file_demo.txt";
+var content = "hello from stone file io";
+
+File.write(path, content);
+
+var out = Obj.new();
+out.path = path;
+out.read_back = File.read(path);
+return out;

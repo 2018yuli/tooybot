@@ -1,0 +1,169 @@
+// Please run the following script to fetch today's curated blog list for me
+var chain = Chain();
+chain.target = Obj.new();
+chain.target.contents = [];
+chain.seen_links = [];
+chain.sources = ["https://news.ycombinator.com/", "https://web.dev/blog/", "https://developer.mozilla.org/en-US/blog/", "https://blog.cloudflare.com/", "https://ros.org/blog/", "https://blog.golioth.io/", "https://www.infoq.com/news/"];
+chain.personal_sources = ["https://boz.com/", "https://overreacted.io/", "https://martinfowler.com/", "https://addy.ie/", "https://www.brendangregg.com/blog/", "https://jvns.ca/", "https://karpathy.ai/blog/"];
+chain.personal_names = ["Andrew Bosworth (Meta CTO)", "Dan Abramov", "Martin Fowler", "Addy Osmani", "Brendan Gregg", "Julia Evans", "Andrej Karpathy"];
+chain.today_person = "";
+
+flow.define(chain, "node1", func() {
+    this.contents = [];
+    var target = chain.target;
+
+    // Professional sources: web + iot + ros + engineering news
+    for (var s = 0; s < Array.len(chain.sources); s = s + 1) {
+        var source = chain.sources[s];
+        if (source != null) {
+            if (source != "") {
+                var opts = Obj.new();
+                opts.url = source;
+                opts.skip_markitdown = 1;
+                opts.ignore_fetch_error = 1;
+                opts.extract = "Extract only real article/news/post links. Exclude homepages, category/tag pages, navigation pages, search pages, and login pages.";
+                opts.include_steps = 0;
+                opts.log = 0;
+                opts.limit = "20";
+                opts.structs = {"title":"", "comments":0, "url":""};
+                var news = web.pages(opts);
+                for (var i = 0; i < Array.len(news); i = i + 1) {
+                    if (i < 4) {
+                        var row = news[i];
+                        if (Obj.has(row, "url")) {
+                            var link = row.url;
+                            if (link != null) {
+                                if (link != "") {
+                                    var duplicated = 0;
+                                    for (var k = 0; k < Array.len(chain.seen_links); k = k + 1) {
+                                        if (chain.seen_links[k] == link) {
+                                            duplicated = 1;
+                                        }
+                                    }
+                                    if (duplicated == 0) {
+                                        dyn_array_push(chain.seen_links, link);
+                                        target.url = link;
+                                        this.send("node2", target);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Personal blogs: watch one person's blog each day
+    var now = Date.now();
+    var parts = Date.parts(now);
+    var person_idx = parts.day % Array.len(chain.personal_sources);
+    chain.today_person = chain.personal_names[person_idx];
+    var psource = chain.personal_sources[person_idx];
+    if (psource != null) {
+        if (psource != "") {
+            var popts = Obj.new();
+            popts.url = psource;
+            popts.skip_markitdown = 1;
+            popts.ignore_fetch_error = 1;
+            popts.extract = "Extract only real article/blog post links. Exclude homepages, category/tag pages, navigation pages, and profile pages.";
+            popts.include_steps = 0;
+            popts.log = 0;
+            popts.limit = "6";
+            popts.structs = {"title":"", "comments":0, "url":""};
+            var pnews = web.pages(popts);
+            for (var j = 0; j < Array.len(pnews); j = j + 1) {
+                if (j < 3) {
+                    var prow = pnews[j];
+                    if (Obj.has(prow, "url")) {
+                        var plink = prow.url;
+                        if (plink != null) {
+                            if (plink != "") {
+                                var pduplicated = 0;
+                                for (var m = 0; m < Array.len(chain.seen_links); m = m + 1) {
+                                    if (chain.seen_links[m] == plink) {
+                                        pduplicated = 1;
+                                    }
+                                }
+                                if (pduplicated == 0) {
+                                    dyn_array_push(chain.seen_links, plink);
+                                    target.url = plink;
+                                    this.send("node2", target);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}, []);
+
+flow.define(chain, "node2", func() {
+    var link = this.url;
+    if (link == null) {
+        return;
+    }
+    if (link == "") {
+        return;
+    }
+
+    var opts = Obj.new();
+    opts.url = link;
+    opts.skip_markitdown = 1;
+    opts.ignore_fetch_error = 1;
+    opts.extract = "请用中文输出并且只输出两行。第一行格式：标题：<文章标题>（原文链接：<URL>）。第二行格式：摘要：<2-3句技术摘要，包含关键技术点与结论>。不要使用Markdown链接格式，URL必须是纯文本。若页面不是文章正文（例如首页、导航页、标签页、列表页、搜索页），只返回：SKIP";
+    opts.include_steps = 0;
+    opts.log = 0;
+    var out = web.get(opts);
+
+    var item = Obj.new();
+    item.url = link;
+    if (out.error != null) {
+        item.error = out.error;
+        item.summary = "";
+    } else {
+        item.summary = out.extracted;
+    }
+    if (item.summary == "SKIP") {
+        return;
+    }
+
+    var judged = flow.send(chain, "node3", item);
+    if (judged.is_fav == 1) {
+        dyn_array_push(this.contents, judged);
+    }
+}, []);
+
+flow.define(chain, "node3", func() {
+    var result = this;
+
+    if (result.error != null) {
+        result.is_fav = 0;
+        result.reason = "fetch_failed_or_empty";
+        return;
+    }
+    if (result.summary == null) {
+        result.is_fav = 0;
+        result.reason = "empty_summary";
+        return;
+    }
+    if (result.summary == "") {
+        result.is_fav = 0;
+        result.reason = "empty_summary";
+        return;
+    }
+
+    var sys = "You are a content preference classifier for an Architect-first developer. Prefer articles about web/backend and architecture with concrete technologies, including: Java (Spring Boot, Quarkus), Golang (Gin, gRPC), Python (FastAPI, Django), Rust (Tokio, Axum), Kubernetes, Docker, Helm, Istio, Envoy, Nginx, API Gateway, microservices, DDD, event-driven architecture, Kafka, RabbitMQ, NATS, Redis, PostgreSQL, MySQL, MongoDB, Elasticsearch, ClickHouse, Spark, Flink, data pipelines, CDC, Debezium, cloud-native, AWS, GCP, Azure, Terraform, OpenTofu, observability (OpenTelemetry, Prometheus, Grafana, Jaeger), SRE/reliability, performance tuning, security architecture (OAuth2, OIDC, Zero Trust), networking, edge computing, IoT (MQTT, Modbus), embedded Linux, ROS/ROS2, robotics middleware, drones/UAV/UGV, and AI engineering/infra (RAG, vector DB, MLOps, inference serving). Also strongly prefer architecture theory topics: CAP theorem, PACELC, consistency models, latency vs throughput tradeoffs, scalability patterns, fault tolerance, consensus (Raft/Paxos), CQRS, event sourcing, bounded contexts, eventual consistency, backpressure, queueing theory basics, caching strategy, idempotency, resiliency patterns, and Conway's Law. Reject low-value pages such as homepage, navigation page, tag/category/archive page, search result page, login page, company profile page, or article list page without concrete technical content. Do not bias to one language. Return ONLY 1 or 0. Return 0 only when content is clearly unrelated OR it is not a real technical article body. If an article mentions one or more relevant technologies or architecture concerns, prefer return 1.";
+    var out = ai.ask(sys, result.summary, []);
+    if (out == "0") {
+        result.is_fav = 0;
+        result.reason = "not_matched";
+    } else {
+        result.is_fav = 1;
+        result.reason = "matched_profile";
+    }
+}, []);
+
+flow.fire(chain);
+return chain.target.contents;

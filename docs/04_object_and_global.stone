@@ -1,0 +1,9 @@
+global.session = Obj.new();
+global.session.counter = 10;
+global.session.counter = global.session.counter + 5;
+
+var out = Obj.new();
+out.counter = global.session.counter;
+out.message = "global.session was updated";
+
+return out;
